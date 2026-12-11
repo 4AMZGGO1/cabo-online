@@ -51,6 +51,8 @@
     return (name || '?').trim().slice(0, 1).toUpperCase();
   }
 
+  const CARDS = window.CABO_CARDS;
+
   function cardEl(card, opts) {
     opts = opts || {};
     const revealed = card.up || (card.v !== null && card.v !== undefined) || S.tempReveal[card.id];
@@ -62,6 +64,7 @@
     if (opts.selected) el.classList.add('selected');
     if (opts.hot) el.classList.add('hot');
     if (opts.dim) el.classList.add('dim');
+    if (opts.extraClass) el.classList.add(opts.extraClass);
     el.dataset.owner = opts.ownerId || '';
     el.dataset.index = opts.index != null ? opts.index : '';
 
@@ -69,20 +72,57 @@
     inner.className = 'inner';
     const back = document.createElement('div');
     back.className = 'back';
+    back.innerHTML = CARDS.backSvg();
+
     const front = document.createElement('div');
     front.className = 'front';
     if (revealed && val !== null) {
-      front.innerHTML = `
-        <span class="corner">${val}</span>
-        <span class="rank">${val}</span>
-        <span class="corner br">${val}</span>
-        ${hasSkill(val) ? `<span class="skill-tag">${skillName(val)}</span>` : ''}
-      `;
+      front.innerHTML = CARDS.frontSvg(val, { compact: !!(opts.compact || opts.small) });
+      el.title = `${val} · ${CARDS.CARD_TITLES[val] || ''}${hasSkill(val) ? '（' + skillName(val) + '）' : ''}`;
     }
     inner.appendChild(back);
     inner.appendChild(front);
     el.appendChild(inner);
     return el;
+  }
+
+  function initArtwork() {
+    const box = $('#heroBox');
+    if (box) box.innerHTML = CARDS.boxCoverSvg();
+
+    const fan = $('#heroFan');
+    if (fan) {
+      fan.innerHTML = [0, 1, 2, 3, 9]
+        .map((v) => `<div class="hero-fan-card" title="${v} · ${CARDS.CARD_TITLES[v]}">${CARDS.frontSvg(v)}</div>`)
+        .join('');
+    }
+
+    const preview = $('#lobbyCardPreview');
+    if (preview) {
+      const items = [
+        { v: 0, label: '0 独角兽' },
+        { v: 7, label: '7/8 偷看' },
+        { v: 9, label: '9/10 间谍' },
+        { v: 11, label: '11/12 交换' },
+      ];
+      preview.innerHTML = items
+        .map(
+          (it) =>
+            `<div class="quick-skill-card"><div class="mini-art">${CARDS.frontSvg(it.v, { compact: true })}</div><span>${it.label}</span></div>`
+        )
+        .join('');
+    }
+
+    const gallery = $('#cardGallery');
+    if (gallery) {
+      const cards = [];
+      for (let v = 0; v <= 13; v++) {
+        cards.push(
+          `<div class="gallery-item"><div class="gallery-card">${CARDS.frontSvg(v, { compact: true })}</div><span class="gallery-cap">${v} ${CARDS.CARD_TITLES[v]}</span></div>`
+        );
+      }
+      gallery.innerHTML = cards.join('');
+    }
   }
 
   /* ------------------------------- 屏幕切换 ------------------------------- */
@@ -276,6 +316,7 @@
           cardEl(c, {
             ownerId: p.id,
             index: i,
+            compact: true,
             clickable: canTarget,
             selected: sel,
             dim: canTarget && !sel,
@@ -288,19 +329,35 @@
       oppWrap.appendChild(el);
     });
 
-    // 中央
+    // 中央：实体叠放摸牌堆 & 弃牌堆
+    const canQuickDraw = st.phase === 'play' && st.yourTurn && !st.pending && S.mode === 'idle' && st.deckCount > 0;
     const deck = $('#deckStack');
     deck.innerHTML = '';
+    deck.classList.toggle('can-draw', canQuickDraw);
+    deck.title = canQuickDraw ? '点击从摸牌堆抽一张牌' : '';
     if (st.deckCount > 0) {
-      deck.appendChild(cardEl({ id: 'dk1', up: false, v: null }));
-      if (st.deckCount > 4) deck.appendChild(cardEl({ id: 'dk2', up: false, v: null }));
+      const layers = st.deckCount > 12 ? 3 : st.deckCount > 3 ? 2 : 1;
+      for (let i = 0; i < layers; i++) {
+        deck.appendChild(cardEl({ id: 'dk' + i, up: false, v: null }));
+      }
+    } else {
+      deck.innerHTML = '<div class="pile-empty-slot">已摸空</div>';
     }
     $('#deckCount').textContent = st.deckCount + ' 张';
 
+    const canQuickTake =
+      st.phase === 'play' && st.yourTurn && !st.pending && S.mode === 'idle' && !!st.discardTop && !!st.canTakeDiscard;
     const slot = $('#discardSlot');
     slot.innerHTML = '';
+    slot.classList.toggle('can-take', canQuickTake);
+    slot.title = canQuickTake ? '点击拿弃牌堆顶牌与手牌交换' : '';
     if (st.discardTop) {
+      if (st.discardCount > 1) {
+        slot.appendChild(cardEl({ id: 'dunder', up: false, v: null }, { extraClass: 'discard-under' }));
+      }
       slot.appendChild(cardEl({ id: st.discardTop.id, up: true, v: st.discardTop.v }, { hot: true }));
+    } else {
+      slot.innerHTML = '<div class="pile-empty-slot">暂无弃牌</div>';
     }
     $('#discardCount').textContent = st.discardCount + ' 张';
 
@@ -310,6 +367,7 @@
     if (st.phase === 'peek') ti.textContent = st.hasPeeked ? '等待其他玩家查看…' : '查看你的 2 张牌';
     else if (st.phase === 'play') ti.textContent = st.yourTurn ? '轮到你行动' : turnP ? `${turnP.name} 行动中…` : '';
     else ti.textContent = '';
+    ti.classList.toggle('my-turn', (st.phase === 'play' && st.yourTurn) || (st.phase === 'peek' && !st.hasPeeked));
 
     // 我的手牌
     $('#myName').textContent = me ? me.name : '我';
@@ -343,8 +401,14 @@
     const dz = $('#drawnZone');
     if (st.pending) {
       dz.classList.remove('hidden');
-      dz.innerHTML = '<div class="dz-label">你抽到的牌</div>';
-      dz.appendChild(cardEl({ id: 'pending', up: true, v: st.pending.v }, { hot: true }));
+      const v = st.pending.v;
+      const sk = hasSkill(v) ? `<div class="dz-skill">可发动技能 · ${skillName(v)}</div>` : '';
+      dz.innerHTML = '';
+      dz.appendChild(cardEl({ id: 'pending', up: true, v }, { hot: true }));
+      const meta = document.createElement('div');
+      meta.className = 'drawn-meta';
+      meta.innerHTML = `<div class="dz-label">你抽到的牌</div><div class="dz-title">${v} · ${CARDS.CARD_TITLES[v] || ''}</div>${sk}`;
+      dz.appendChild(meta);
     } else {
       dz.classList.add('hidden');
     }
@@ -383,7 +447,7 @@
       if (hasSkill(st.pending.v)) {
         const v = st.pending.v;
         const label = `发动技能 · ${skillName(v)}`;
-        bar.appendChild(btn(label, 'primary', () => setMode(v <= 8 ? 'skill-peek' : v <= 10 ? 'skill-spy' : 'skill-swap-my')));
+        bar.appendChild(btn(label, 'skill-btn', () => setMode(v <= 8 ? 'skill-peek' : v <= 10 ? 'skill-spy' : 'skill-swap-my')));
       }
       return;
     }
@@ -557,7 +621,7 @@
       sorted.forEach((p) => {
         const row = document.createElement('div');
         row.className = 'res-row' + (p.id === r.winnerId ? ' winner' : '');
-        const chips = p.cards.map((v) => `<span class="mini-chip">${v}</span>`).join('');
+        const chips = p.cards.map((v) => CARDS.miniCardHtml(v)).join('');
         const isCabo = p.id === r.caboId;
         row.innerHTML = `
           <span class="rn">${escapeHtml(p.name)}${p.id === S.meId ? ' (我)' : ''}${isCabo ? ' 🔥' : ''}</span>
@@ -755,9 +819,22 @@
     }
   });
 
+  $('#deckStack').addEventListener('click', () => {
+    const st = S.state;
+    if (!st || st.phase !== 'play' || !st.yourTurn || st.pending || S.mode !== 'idle' || st.deckCount === 0) return;
+    socket.emit('draw');
+  });
+
+  $('#discardSlot').addEventListener('click', () => {
+    const st = S.state;
+    if (!st || st.phase !== 'play' || !st.yourTurn || st.pending || S.mode !== 'idle' || !st.discardTop || !st.canTakeDiscard) return;
+    setMode('exchange');
+  });
+
   /* ------------------------------- 启动 ------------------------------- */
 
   (function boot() {
+    initArtwork();
     $('#nameInput').value = S.name;
     const code = (new URLSearchParams(location.search).get('room') || '').toUpperCase();
     if (code) {
