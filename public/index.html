@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>CABO 卡波 · 在线多人对战</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🃏</text></svg>" />
+<link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+<div id="app">
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-cards">🃏</span>
+      <div class="brand-text"><b>CABO</b><small>卡波</small></div>
+    </div>
+
+    <div class="room-chip hidden" id="roomChip">
+      <span>房间</span><b id="roomCodeLabel">-----</b>
+      <button class="icon-btn" id="copyCodeBtn" title="复制房间号">⧉</button>
+    </div>
+
+    <div class="spacer"></div>
+
+    <div class="voice-bar" id="voiceBar">
+      <button class="voice-btn" id="voiceBtn" title="语音聊天">
+        <span class="mic-on">🎙️</span><span class="mic-off">🔇</span>
+      </button>
+      <button class="icon-btn hidden" id="muteBtn" title="静音">🔊</button>
+      <div class="voice-peers" id="voicePeers"></div>
+    </div>
+
+    <button class="icon-btn only-mobile" id="panelToggle" title="战报 / 聊天">💬</button>
+    <button class="icon-btn" id="helpBtn" title="规则">?</button>
+    <button class="icon-btn hidden" id="leaveBtn" title="离开">⎋</button>
+  </header>
+
+  <!-- ① 进入 -->
+  <section class="screen" id="joinScreen">
+    <div class="join-wrap">
+      <div class="hero">
+        <div class="hero-cards">
+          <div class="hb hb1">7</div><div class="hb hb2">11</div><div class="hb hb3">0</div><div class="hb hb4">13</div>
+        </div>
+        <h1>CABO <span>卡波</span></h1>
+        <p class="tagline">轻策略 · 记忆 · 推理 —— 2~4 人在线对战</p>
+      </div>
+
+      <div class="card-panel join-panel">
+        <label class="field">
+          <span>你的昵称</span>
+          <input id="nameInput" maxlength="12" placeholder="输入昵称" autocomplete="off" />
+        </label>
+
+        <div class="join-actions">
+          <button class="btn primary big" id="createBtn">创建房间</button>
+        </div>
+
+        <div class="divider"><span>或加入好友房间</span></div>
+
+        <div class="join-row">
+          <input id="codeInput" maxlength="5" placeholder="房间号" autocomplete="off" class="code-input" />
+          <button class="btn ghost" id="joinBtn">加入</button>
+        </div>
+        <p class="hint" id="joinHint"></p>
+      </div>
+
+      <div class="features">
+        <div class="feat"><b>🎙️ 实时语音</b><span>WebRTC 点对点，低延迟开黑</span></div>
+        <div class="feat"><b>🧠 记忆博弈</b><span>偷看 / 间谍 / 交换 三大技能</span></div>
+        <div class="feat"><b>💥 神风特攻队</b><span>两张 12 + 两张 13 直接翻盘</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ② 房间 -->
+  <section class="screen hidden" id="lobbyScreen">
+    <div class="lobby-wrap">
+      <h2 class="screen-title">等待玩家 <small id="lobbySub">2~4 人即可开始</small></h2>
+      <div class="lobby-grid" id="lobbyGrid"></div>
+      <div class="lobby-actions">
+        <button class="btn primary" id="startBtn">开始游戏</button>
+        <button class="btn ghost" id="inviteBtn">复制邀请链接</button>
+      </div>
+      <div class="lobby-bottom">
+        <div class="card-panel mini">
+          <h3>房间聊天</h3>
+          <div class="chat-list" id="lobbyChat"></div>
+          <form class="chat-form" id="lobbyChatForm">
+            <input id="lobbyChatInput" maxlength="200" placeholder="说点什么…" autocomplete="off" />
+            <button class="btn tiny" type="submit">发送</button>
+          </form>
+        </div>
+        <div class="card-panel mini rules-quick">
+          <h3>快速上手</h3>
+          <ol>
+            <li>开局各看自己 <b>2 张</b>牌，记住数字与位置。</li>
+            <li>每回合：<b>抽牌 / 拿弃牌堆 / 喊 CABO</b> 三选一。</li>
+            <li>牌面总和最低者胜；喊 CABO 失败 <b>+10</b> 罚分。</li>
+            <li>抽到 <b>7/8 偷看 · 9/10 间谍 · 11/12 交换</b> 可发动技能。</li>
+          </ol>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ③ 牌桌 -->
+  <section class="screen hidden" id="tableScreen">
+    <div class="table-layout">
+      <div class="felt" id="felt">
+        <div class="opponents" id="opponents"></div>
+
+        <div class="center-zone">
+          <div class="pile">
+            <div class="pile-label">摸牌堆</div>
+            <div class="deck-stack" id="deckStack"></div>
+            <div class="pile-count" id="deckCount">0</div>
+          </div>
+
+          <div class="turn-indicator" id="turnIndicator"></div>
+
+          <div class="pile">
+            <div class="pile-label">弃牌堆</div>
+            <div class="discard-slot" id="discardSlot"></div>
+            <div class="pile-count" id="discardCount">0</div>
+          </div>
+
+        </div>
+
+        <div class="me-zone">
+          <div class="me-head">
+            <div class="me-name"><span id="myName">我</span><span class="total-chip" id="myTotal">0 分</span></div>
+            <div class="me-tags" id="meTags"></div>
+          </div>
+          <div class="hand" id="myHand"></div>
+        </div>
+
+        <div class="drawn-zone hidden" id="drawnZone"></div>
+        <div class="action-bar" id="actionBar"></div>
+        <div class="selection-bar hidden" id="selectionBar"></div>
+      </div>
+
+      <aside class="sidebar">
+        <div class="side-tabs">
+          <button class="tab active" data-tab="log">战报</button>
+          <button class="tab" data-tab="chat">聊天</button>
+          <button class="tab" data-tab="scores">积分</button>
+        </div>
+        <div class="tab-pane active" id="pane-log"><div class="log-list" id="logList"></div></div>
+        <div class="tab-pane" id="pane-chat">
+          <div class="chat-list" id="gameChat"></div>
+          <form class="chat-form" id="gameChatForm">
+            <input id="gameChatInput" maxlength="200" placeholder="说点什么…" autocomplete="off" />
+            <button class="btn tiny" type="submit">发送</button>
+          </form>
+        </div>
+        <div class="tab-pane" id="pane-scores"><div class="score-list" id="scoreList"></div></div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- 结算浮层 -->
+  <div class="overlay hidden" id="resultOverlay">
+    <div class="result-card">
+      <h2 id="resultTitle">本轮结算</h2>
+      <div class="result-table" id="resultTable"></div>
+      <div class="result-actions" id="resultActions"></div>
+    </div>
+  </div>
+
+  <!-- 规则浮层 -->
+  <div class="overlay hidden" id="helpOverlay">
+    <div class="result-card help-card">
+      <h2>CABO 规则</h2>
+      <div class="help-body">
+        <h3>一、准备</h3>
+        <p>牌组 54 张（0 两张，1~13 各四张）。每人 4 张暗牌。开局各暗看自己任意 2 张并记住。<b>整局未交换过的牌不可随意调换顺序。</b></p>
+        <h3>二、回合（三选一）</h3>
+        <p><b>1. 摸牌堆抽牌</b>：暗看后三选一 —— ①直接弃掉；②替换自己 1 张暗牌（旧牌明置进弃牌堆）；③发动技能（牌面明置弃掉后生效）。</p>
+        <p><b>技能</b>：7/8 <b>偷看</b> 看自己 1 张；9/10 <b>间谍</b> 看对手 1 张；11/12 <b>交换</b> 盲换自己 1 张与对手 1 张。</p>
+        <p><b>2. 拿弃牌堆顶牌</b>：1 换 1 —— 换掉自己任意 1 张暗牌；1 换多 —— 若你确定有多张数字<b>完全相同</b>的牌，可全部翻开弃掉，只换回这 1 张（削牌）。<b>换错惩罚</b>：翻开的牌不一致则交换失败，原牌退回并<b>保持明置</b>，同时弃牌堆顶牌作为额外手牌暗置加入你的牌区；若试图换 3 张以上失败，还须从摸牌堆再盲抽 1 张。</p>
+        <p><b>3. 喊 CABO</b>：回合开始时直接喊出，放弃本回合。其他每位玩家各进行最后 1 次行动（期间不能再喊 CABO，且不能对喊 CABO 者的牌发动交换），随后亮牌算分。若摸牌堆摸完仍无人喊 CABO，本轮同样结束并亮牌。</p>
+        <h3>三、计分</h3>
+        <p>累加手牌数字总和。喊 CABO 成功（全场最低或并列最低）本轮 0 分；失败则累加牌面分并 <b>+10</b> 罚分。</p>
+        <p><b>神风特攻队</b>：亮牌时若某玩家恰好是两张 12 + 两张 13（50 分），该玩家本轮 0 分，其他所有玩家直接 +50。</p>
+        <p><b>满分重置</b>：累计分数<b>恰好等于 100</b> 时立即减半为 50（每人整局仅 1 次）。</p>
+        <p><b>结束</b>：任意玩家累计超过 100 分时整局结束，累计总分最低者获胜（平分则最后一轮得分低者胜）。</p>
+        <h3>四、本实现约定</h3>
+        <p>「摸牌堆抽牌 → 替换手牌」固定替换 1 张；「1 换多」仅用于弃牌堆交换。牌组按构成共 54 张。</p>
+      </div>
+      <div class="result-actions"><button class="btn primary" id="closeHelpBtn">明白了</button></div>
+    </div>
+  </div>
+
+  <div class="toast-wrap" id="toastWrap"></div>
+</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script src="/voice.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>
